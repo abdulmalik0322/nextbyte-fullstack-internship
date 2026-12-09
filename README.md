@@ -4,7 +4,7 @@ A full-stack web application built during the **NextByte Studio Full-Stack Web D
 
 **Intern:** Abdul Malik
 **Track:** Full-Stack Web Development
-**Current status:** Week 3 — Backend API ✅
+**Current status:** Week 4 — Database & CRUD ✅
 
 ---
 
@@ -146,7 +146,7 @@ nextbyte-fullstack-internship/
 | 1 | Planning & repository setup | ✅ This week |
 | 2 | Frontend foundation (UI, components, demo data) | ✅ Done |
 | 3 | Backend API (endpoints, validation, error handling) | ✅ Done |
-| 4 | Database & full CRUD | ⏳ |
+| 4 | Database & full CRUD | ✅ Done |
 | 5 | Connect frontend & backend | ⏳ |
 | 6 | Authentication & quality pass | ⏳ |
 | 7 | Deployment & integration | ⏳ |
@@ -238,7 +238,60 @@ server/
 
 **Evidence:** API screenshots in `screenshots/` — `week3-api-products.png`, `week3-api-low-stock.png`, `week3-api-dashboard.png`.
 
-## 12. How to Run
+## 12. Week 4 — Database & CRUD ✅
+
+The Week 3 in-memory store is replaced by a real database: **MongoDB with Mongoose**. The API contract did not change — same endpoints, same response shapes, same validation and error rules — but every record now survives a server restart.
+
+**Data model (Mongoose schemas in `server/src/models/`):**
+
+| Collection | Fields | Notes |
+|---|---|---|
+| `categories` | `id`, `name` | name unique (checked case-insensitively) |
+| `products` | `id`, `name`, `sku`, `category`, `quantity`, `unitPrice`, `lowStockLimit`, `supplier` | sku unique (case-insensitive); `status` is still computed, never stored |
+| `stockmovements` | `id`, `productId`, `productName`, `change`, `reason`, `createdAt` | one record per stock in/out |
+| `counters` | `_id` (collection name), `seq` | hands out the numeric API ids (1, 2, 3, …) so responses keep the Week 3 shape instead of exposing MongoDB ObjectIds |
+
+**How it works:**
+
+- **Connection** — `server/src/db/connect.js` connects with Mongoose using `MONGODB_URI` (default `mongodb://127.0.0.1:27017/stocktrack`). Copy `server/.env.example` to `server/.env` to change it; a small built-in loader reads `.env` without an extra dependency, and real environment variables always win.
+- **Seeding** — on startup, `server/src/db/seed.js` inserts the 6 categories and 8 demo products **only if a collection is empty**, so restarts never overwrite saved data.
+- **Full CRUD** — products and categories support create / read / update / delete against the database (the Week 3 endpoints, unchanged), including the `409` duplicate checks, stock movements, and the dashboard totals — all read from MongoDB now.
+- **Async errors** — route handlers are wrapped (`server/src/middleware/asyncHandler.js`) so database errors reach the same consistent `{ "error": "..." }` handler as Week 3.
+
+**Persistence test (required by the Week 4 task):** created a new product (`Persistence Test Jam`, SKU ST-100), updated it (quantity 10, price 475), recorded a stock movement (+5 → quantity 15) and added a `Frozen` category — then **stopped and restarted the server**. After the restart the product was still there with quantity 15, the category list still included `Frozen`, and the dashboard still showed the stock movement. With the Week 3 in-memory store all of this would have been reset to the seed state.
+
+**How to run:**
+
+```bash
+# 1. Start MongoDB locally (or set MONGODB_URI in server/.env to your own instance)
+mongod --dbpath /path/to/data
+
+# 2. Start the API
+cd server
+npm install
+npm start
+```
+
+**Server folder structure (Week 4):**
+
+```
+server/
+├── package.json
+├── .env.example                  ← PORT + MONGODB_URI template
+└── src/
+    ├── index.js                  ← .env loading, app setup, DB connect + seed, listen
+    ├── db/
+    │   ├── connect.js            ← Mongoose connection
+    │   └── seed.js               ← demo categories/products, inserted only when empty
+    ├── models/                   ← Category, Product, StockMovement, Counter (id sequences)
+    ├── utils/stockStatus.js      ← computed stock status helpers
+    ├── middleware/               ← errorHandler.js (consistent JSON errors), asyncHandler.js
+    └── routes/                   ← products.js, categories.js, dashboard.js
+```
+
+**Evidence:** API screenshots in `screenshots/` — `week4-api-products.png` (product list from MongoDB), `week4-persistence-after-restart.png` (the test product still present after a server restart), `week4-api-dashboard.png` (totals + the persisted stock movement).
+
+## 13. How to Run
 
 Frontend (Week 2):
 
@@ -250,15 +303,16 @@ npm run dev
 
 Then open the local URL Vite prints (usually http://localhost:5173).
 
-Backend (Week 3):
+Backend (Weeks 3–4):
 
 ```bash
+# MongoDB must be running (or set MONGODB_URI in server/.env)
 cd server
 npm install
 npm start
 ```
 
-Then the API is available at http://localhost:5000 (see section 11 for the endpoint documentation). The frontend connects to the API in Week 5.
+Then the API is available at http://localhost:5000 (see sections 11–12 for the endpoint documentation and the database setup). The frontend connects to the API in Week 5.
 
 ---
 
