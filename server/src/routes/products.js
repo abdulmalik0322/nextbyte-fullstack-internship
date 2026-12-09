@@ -1,14 +1,31 @@
 import { Router } from 'express';
-import { products, movements, counters } from '../data/store.js';
+import Product from '../models/Product.js';
+import StockMovement from '../models/StockMovement.js';
+import { nextId } from '../models/Counter.js';
 import { withStatus, needsRestock } from '../utils/stockStatus.js';
 import { ApiError } from '../middleware/errorHandler.js';
+import { asyncHandler } from '../middleware/asyncHandler.js';
 
 const router = Router();
 
-function findProduct(idParam) {
+// Escapes a value for safe use inside a RegExp (SKUs contain "-").
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Finds a product by its numeric API id, or returns null.
+async function findProduct(idParam) {
   const id = Number(idParam);
-  if (!Number.isInteger(id)) return undefined;
-  return products.find((p) => p.id === id);
+  if (!Number.isInteger(id)) return null;
+  return Product.findOne({ id });
+}
+
+// Case-insensitive "another product already uses this SKU" check.
+async function skuTaken(sku, exceptId = null) {
+  const found = await Product.findOne({
+    sku: { $regex: `^${escapeRegExp(sku)}$`, $options: 'i' },
+  });
+  return found !== null && found.id !== exceptId;
 }
 
 // Validates a product payload. With `partial: true` (PUT) only the fields
@@ -71,99 +88,121 @@ function validateProduct(body, { partial = false } = {}) {
 // GET /api/products/low-stock — products at/below their limit.
 // IMPORTANT: registered BEFORE /:id so Express does not treat
 // "low-stock" as a product id.
-router.get('/low-stock', (req, res) => {
-  res.json(products.filter(needsRestock).map(withStatus));
-});
+router.get(
+  '/low-stock',
+  asyncHandler(async (req, res) => {
+    const all = await Product.find().sort({ id: 1 });
+    res.json(all.map((p) => p.toJSON()).filter(needsRestock).map(withStatus));
+  }),
+);
 
 // GET /api/products — list, with optional ?search= (name or SKU)
 // and ?category= (exact category name) filters.
-router.get('/', (req, res) => {
-  let result = products;
-  const { search, category } = req.query;
-  if (category) {
-    result = result.filter((p) => p.category.toLowerCase() === String(category).toLowerCase());
-  }
-  if (search) {
-    const q = String(search).toLowerCase();
-    result = result.filter(
-      (p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q),
-    );
-  }
-  res.json(result.map(withStatus));
-});
+router.get(
+  '/',
+  asyncHandler(async (req, res) => {
+    const query = {};
+    const { search, category } = req.query;
+    if (category) {
+      query.category = { $regex: `^${escapeRegExp(String(category))}$`, $options: 'i' };
+    }
+    if (search) {
+      const pattern = escapeRegExp(String(search));
+      query.$or = [
+        { name: { $regex: pattern, $options: 'i' } },
+        { sku: { $regex: pattern, $options: 'i' } },
+      ];
+    }
+    const products = await Product.find(query).sort({ id: 1 });
+    res.json(products.map((p) => withStatus(p.toJSON())));
+  }),
+);
 
 // POST /api/products — create a product. SKU must be unique (409).
-router.post('/', (req, res) => {
-  const data = validateProduct(req.body);
-  if (products.some((p) => p.sku.toLowerCase() === data.sku.toLowerCase())) {
-    throw new ApiError(409, `A product with SKU "${data.sku}" already exists`);
-  }
-  const product = { id: ++counters.product, ...data };
-  products.push(product);
-  res.status(201).json(withStatus(product));
-});
+router.post(
+  '/',
+  asyncHandler(async (req, res) => {
+    const data = validateProduct(req.body);
+    if (await skuTaken(data.sku)) {
+      throw new ApiError(409, `A product with SKU "${data.sku}" already exists`);
+    }
+    const product = await Product.create({ id: await nextId('product'), ...data });
+    res.status(201).json(withStatus(product.toJSON()));
+  }),
+);
 
 // GET /api/products/:id
-router.get('/:id', (req, res) => {
-  const product = findProduct(req.params.id);
-  if (!product) throw new ApiError(404, `Product ${req.params.id} not found`);
-  res.json(withStatus(product));
-});
+router.get(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const product = await findProduct(req.params.id);
+    if (!product) throw new ApiError(404, `Product ${req.params.id} not found`);
+    res.json(withStatus(product.toJSON()));
+  }),
+);
 
 // PUT /api/products/:id — update the fields that are sent.
-router.put('/:id', (req, res) => {
-  const product = findProduct(req.params.id);
-  if (!product) throw new ApiError(404, `Product ${req.params.id} not found`);
-  const data = validateProduct(req.body, { partial: true });
-  if (
-    data.sku &&
-    products.some((p) => p.id !== product.id && p.sku.toLowerCase() === data.sku.toLowerCase())
-  ) {
-    throw new ApiError(409, `A product with SKU "${data.sku}" already exists`);
-  }
-  Object.assign(product, data);
-  res.json(withStatus(product));
-});
+router.put(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const product = await findProduct(req.params.id);
+    if (!product) throw new ApiError(404, `Product ${req.params.id} not found`);
+    const data = validateProduct(req.body, { partial: true });
+    if (data.sku && (await skuTaken(data.sku, product.id))) {
+      throw new ApiError(409, `A product with SKU "${data.sku}" already exists`);
+    }
+    Object.assign(product, data);
+    await product.save();
+    res.json(withStatus(product.toJSON()));
+  }),
+);
 
 // DELETE /api/products/:id
-router.delete('/:id', (req, res) => {
-  const product = findProduct(req.params.id);
-  if (!product) throw new ApiError(404, `Product ${req.params.id} not found`);
-  products.splice(products.indexOf(product), 1);
-  res.json({ message: `Product ${product.id} deleted`, product: withStatus(product) });
-});
+router.delete(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const product = await findProduct(req.params.id);
+    if (!product) throw new ApiError(404, `Product ${req.params.id} not found`);
+    const snapshot = withStatus(product.toJSON());
+    await product.deleteOne();
+    res.json({ message: `Product ${product.id} deleted`, product: snapshot });
+  }),
+);
 
 // POST /api/products/:id/stock — record stock in/out.
 // Body: { change: number (non-zero integer), reason: string (optional) }.
 // Quantity can never go below 0. Records a StockMovement and returns
 // the updated product.
-router.post('/:id/stock', (req, res) => {
-  const product = findProduct(req.params.id);
-  if (!product) throw new ApiError(404, `Product ${req.params.id} not found`);
-  const body = req.body ?? {};
-  if (!Number.isInteger(body.change) || body.change === 0) {
-    throw new ApiError(400, 'change is required and must be a non-zero integer');
-  }
-  if (body.reason !== undefined && typeof body.reason !== 'string') {
-    throw new ApiError(400, 'reason must be a string');
-  }
-  const newQuantity = product.quantity + body.change;
-  if (newQuantity < 0) {
-    throw new ApiError(
-      400,
-      `Stock cannot go below 0 (current quantity is ${product.quantity}, change is ${body.change})`,
-    );
-  }
-  product.quantity = newQuantity;
-  movements.push({
-    id: ++counters.movement,
-    productId: product.id,
-    productName: product.name,
-    change: body.change,
-    reason: body.reason ?? '',
-    createdAt: new Date().toISOString(),
-  });
-  res.json(withStatus(product));
-});
+router.post(
+  '/:id/stock',
+  asyncHandler(async (req, res) => {
+    const product = await findProduct(req.params.id);
+    if (!product) throw new ApiError(404, `Product ${req.params.id} not found`);
+    const body = req.body ?? {};
+    if (!Number.isInteger(body.change) || body.change === 0) {
+      throw new ApiError(400, 'change is required and must be a non-zero integer');
+    }
+    if (body.reason !== undefined && typeof body.reason !== 'string') {
+      throw new ApiError(400, 'reason must be a string');
+    }
+    const newQuantity = product.quantity + body.change;
+    if (newQuantity < 0) {
+      throw new ApiError(
+        400,
+        `Stock cannot go below 0 (current quantity is ${product.quantity}, change is ${body.change})`,
+      );
+    }
+    product.quantity = newQuantity;
+    await product.save();
+    await StockMovement.create({
+      id: await nextId('movement'),
+      productId: product.id,
+      productName: product.name,
+      change: body.change,
+      reason: body.reason ?? '',
+    });
+    res.json(withStatus(product.toJSON()));
+  }),
+);
 
 export default router;
