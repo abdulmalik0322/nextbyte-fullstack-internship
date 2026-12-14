@@ -1,7 +1,7 @@
 Product photos for StockTrack
 =============================
 
-One photo per product, imported by src/data/demoProducts.js, e.g.
+One photo per product, imported by src/utils/productImages.js, e.g.
   import cookingOil from '../assets/cooking-oil-5l.jpg';
 
 The file names must stay exactly as listed — the imports break otherwise.
