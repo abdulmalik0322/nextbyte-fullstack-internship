@@ -1,43 +1,66 @@
 import { useState } from 'react';
-import { categories } from '../data/demoProducts';
 
 // Add / Edit product form. The same form is used for both:
 // if a product is passed in, we are editing it; otherwise adding new.
-// Works on the in-memory demo data — no backend yet (Week 3).
-function ProductForm({ product, onSave, onCancel }) {
+// Week 5: categories come from GET /api/categories and saving calls
+// POST /api/products (add) or PUT /api/products/:id (edit). Client
+// validation runs first; server errors (e.g. duplicate SKU, 409) are
+// shown in the form and the form stays open so nothing is lost.
+function ProductForm({ product, categories, onSave, onCancel }) {
   const isEditing = product !== null;
 
   const [name, setName] = useState(product ? product.name : '');
   const [sku, setSku] = useState(product ? product.sku : '');
-  const [category, setCategory] = useState(product ? product.category : 'Grocery');
+  const [category, setCategory] = useState(
+    product ? product.category : categories[0] || 'Grocery'
+  );
   const [quantity, setQuantity] = useState(product ? product.quantity : 0);
   const [unitPrice, setUnitPrice] = useState(product ? product.unitPrice : 0);
   const [lowStockLimit, setLowStockLimit] = useState(product ? product.lowStockLimit : 5);
   const [supplier, setSupplier] = useState(product ? product.supplier : '');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
 
-    // Simple validation: name and SKU are required, numbers can't be negative.
+    // Client-side validation mirrors the server rules (README section 11):
+    // name and SKU are required; quantity and low-stock limit are whole
+    // numbers ≥ 0; price is a number ≥ 0.
     if (name.trim() === '' || sku.trim() === '') {
       setError('Please fill in the product name and SKU.');
       return;
     }
-    if (quantity < 0 || unitPrice < 0 || lowStockLimit < 0) {
-      setError('Quantity, price and low-stock limit cannot be negative.');
+    if (!Number.isInteger(Number(quantity)) || Number(quantity) < 0) {
+      setError('Quantity must be a whole number (0 or more).');
+      return;
+    }
+    if (Number.isNaN(Number(unitPrice)) || Number(unitPrice) < 0) {
+      setError('Unit price cannot be negative.');
+      return;
+    }
+    if (!Number.isInteger(Number(lowStockLimit)) || Number(lowStockLimit) < 0) {
+      setError('Low-stock limit must be a whole number (0 or more).');
       return;
     }
 
-    onSave({
-      name: name.trim(),
-      sku: sku.trim(),
-      category,
-      quantity: Number(quantity),
-      unitPrice: Number(unitPrice),
-      lowStockLimit: Number(lowStockLimit),
-      supplier: supplier.trim(),
-    });
+    setSaving(true);
+    setError('');
+    try {
+      await onSave({
+        name: name.trim(),
+        sku: sku.trim(),
+        category,
+        quantity: Number(quantity),
+        unitPrice: Number(unitPrice),
+        lowStockLimit: Number(lowStockLimit),
+        supplier: supplier.trim(),
+      });
+      // On success App.jsx shows a success notice and opens Products.
+    } catch (err) {
+      setError(err.message);
+      setSaving(false);
+    }
   }
 
   return (
@@ -90,8 +113,12 @@ function ProductForm({ product, onSave, onCancel }) {
         </label>
 
         <div className="form-actions">
-          <button type="submit" className="btn">{isEditing ? 'Save changes' : 'Add product'}</button>
-          <button type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</button>
+          <button type="submit" className="btn" disabled={saving}>
+            {saving ? 'Saving…' : isEditing ? 'Save changes' : 'Add product'}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={saving}>
+            Cancel
+          </button>
         </div>
       </form>
     </div>

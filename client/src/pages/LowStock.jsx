@@ -1,21 +1,50 @@
+import { useCallback, useEffect, useState } from 'react';
 import LowStockBadge from '../components/LowStockBadge';
-import { needsRestock } from '../utils/stockStatus';
+import { getLowStockProducts } from '../api';
 
 // Low-Stock Alerts page: the one list the shopkeeper checks every
-// morning. Shows every product that is Low or Out of Stock.
-function LowStock({ products, onEdit }) {
-  const alerts = products.filter(needsRestock);
+// morning. Week 5: the alerts come from GET /api/products/low-stock,
+// with loading, error and empty states.
+function LowStock({ onEdit }) {
+  const [alerts, setAlerts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadAlerts = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setAlerts(await getLowStockProducts());
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAlerts();
+  }, [loadAlerts]);
 
   return (
     <div>
       <h1 className="page-title">Low-Stock Alerts</h1>
       <p className="page-subtitle">
-        {alerts.length === 0
-          ? 'Nothing is running low right now.'
-          : `${alerts.length} product(s) need reordering.`}
+        {loading
+          ? 'Loading alerts…'
+          : alerts.length === 0
+            ? 'Nothing is running low right now.'
+            : `${alerts.length} product(s) need reordering.`}
       </p>
 
-      {alerts.length === 0 ? (
+      {loading ? (
+        <p className="state-text">Loading low-stock alerts from the server…</p>
+      ) : error ? (
+        <div className="state-error">
+          <p>{error}</p>
+          <button className="btn" onClick={loadAlerts}>Try again</button>
+        </div>
+      ) : alerts.length === 0 ? (
         <p className="empty-text">All products are well stocked.</p>
       ) : (
         <div className="table-wrap">
