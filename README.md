@@ -4,7 +4,7 @@ A full-stack web application built during the **NextByte Studio Full-Stack Web D
 
 **Intern:** Abdul Malik
 **Track:** Full-Stack Web Development
-**Current status:** Week 4 — Database & CRUD ✅
+**Current status:** Week 5 — Connect Frontend & Backend ✅
 
 ---
 
@@ -147,7 +147,7 @@ nextbyte-fullstack-internship/
 | 2 | Frontend foundation (UI, components, demo data) | ✅ Done |
 | 3 | Backend API (endpoints, validation, error handling) | ✅ Done |
 | 4 | Database & full CRUD | ✅ Done |
-| 5 | Connect frontend & backend | ⏳ |
+| 5 | Connect frontend & backend | ✅ Done |
 | 6 | Authentication & quality pass | ⏳ |
 | 7 | Deployment & integration | ⏳ |
 | 8 | Final release (README, demo, screenshots) | ⏳ |
@@ -291,28 +291,76 @@ server/
 
 **Evidence:** API screenshots in `screenshots/` — `week4-api-products.png` (product list from MongoDB), `week4-persistence-after-restart.png` (the test product still present after a server restart), `week4-api-dashboard.png` (totals + the persisted stock movement).
 
-## 13. How to Run
+## 13. Week 5 — Connect Frontend & Backend ✅
 
-Frontend (Week 2):
+The React frontend is now fully connected to the Express + MongoDB API. The Week 2 in-memory demo data (`client/src/data/demoProducts.js`) is **deleted** — every screen reads and writes through HTTP requests, so what the UI shows is always what the database holds.
+
+**How it works:**
+
+- **API client** — `client/src/api.js` wraps every endpoint in one small `request` helper. The base URL comes from the `VITE_API_URL` environment variable (see `client/.env.example`) and defaults to `http://localhost:5000`. Server errors arrive as `{ "error": "message" }` and that exact message is shown in the UI; if the backend is not running, the UI says so plainly instead of failing silently.
+- **Dashboard** — totals from `GET /api/dashboard` (total products, stock value, low/out-of-stock counts, recent stock activity) and the needs-attention list from `GET /api/products`.
+- **Products** — list, search and category filter are server-side (`GET /api/products?search=…&category=…`, debounced while typing). Category names come from `GET /api/categories`.
+- **Add / Edit / Delete** — the form validates input on the client (required name/SKU, whole-number quantity and limit, non-negative price), then calls `POST /api/products` or `PUT /api/products/:id`. Server rejections (e.g. duplicate SKU → `409`) appear inside the form and the form stays open. Delete asks for confirmation, then calls `DELETE /api/products/:id`.
+- **Stock In / Stock Out** — every product card has an amount box with Stock In / Stock Out buttons calling `POST /api/products/:id/stock`, which records a StockMovement. Trying to take out more than the available quantity shows the server's "Stock cannot go below 0" error on the card.
+- **Low-Stock Alerts** — loaded from `GET /api/products/low-stock`.
+- **Loading, empty, success and error states** — every page shows a loading message while fetching, a clear empty message when there is nothing to show, a green success notice after add/edit/delete/stock changes, and an error box with a **Try again** button when a request fails. After each successful change the data is re-fetched so the UI updates immediately.
+- **Product photos** — the API does not store images, so the Week 2 photo files in `client/src/assets/` are matched to products by SKU in `client/src/utils/productImages.js`; products without a photo show a letter placeholder.
+
+**Endpoints used by the frontend:**
+
+| Screen / action | Request |
+|---|---|
+| Dashboard totals + recent activity | `GET /api/dashboard` |
+| Dashboard attention list, low-stock badge | `GET /api/products` |
+| Products list + search + category filter | `GET /api/products?search=…&category=…` |
+| Category dropdowns (filter + form) | `GET /api/categories` |
+| Add product | `POST /api/products` |
+| Edit product | `PUT /api/products/:id` |
+| Delete product | `DELETE /api/products/:id` |
+| Stock In / Stock Out | `POST /api/products/:id/stock` |
+| Low-Stock Alerts page | `GET /api/products/low-stock` |
+
+**Client folder structure (Week 5):**
+
+```
+client/
+├── .env.example                  ← VITE_API_URL template
+├── index.html
+├── vite.config.js
+└── src/
+    ├── main.jsx / App.jsx        ← entry + page state, data loading, success notices
+    ├── api.js                    ← all backend requests + consistent error handling
+    ├── index.css                 ← all styling (plain CSS)
+    ├── utils/
+    │   ├── stockStatus.js        ← computed stock status helpers
+    │   └── productImages.js      ← SKU → photo file mapping (assets/)
+    ├── components/               ← Navbar, ProductCard, LowStockBadge, SearchBar, StatCard
+    ├── pages/                    ← Dashboard, Products, ProductForm, LowStock
+    └── assets/                   ← product photos (imported by productImages.js)
+```
+
+**Evidence:** screenshots in `screenshots/` — `week5-dashboard.png` (live totals + needs-attention list from the API), `week5-products.png` (product grid loaded from MongoDB with photos and Stock In/Out controls), `week5-add-product.png` (a product just added through the form, visible in the grid).
+
+## 14. How to Run
+
+Run both servers (three terminals: MongoDB, backend, frontend):
 
 ```bash
+# 1. Start MongoDB locally (or set MONGODB_URI in server/.env)
+mongod --dbpath /path/to/data
+
+# 2. Start the backend API  →  http://localhost:5000
+cd server
+npm install
+npm start
+
+# 3. Start the frontend  →  http://localhost:5173
 cd client
 npm install
 npm run dev
 ```
 
-Then open the local URL Vite prints (usually http://localhost:5173).
-
-Backend (Weeks 3–4):
-
-```bash
-# MongoDB must be running (or set MONGODB_URI in server/.env)
-cd server
-npm install
-npm start
-```
-
-Then the API is available at http://localhost:5000 (see sections 11–12 for the endpoint documentation and the database setup). The frontend connects to the API in Week 5.
+Then open http://localhost:5173 — the frontend talks to the API at `http://localhost:5000` by default. If the API runs elsewhere, copy `client/.env.example` to `client/.env` and set `VITE_API_URL` (restart Vite after changing it). Backend environment variables (`PORT`, `MONGODB_URI`) are documented in section 12.
 
 ---
 
