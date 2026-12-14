@@ -1,13 +1,39 @@
+import { useState } from 'react';
 import LowStockBadge from './LowStockBadge';
+import { imageForProduct } from '../utils/productImages';
 
 // Card for one product in the Products grid.
-// Products added through the form have no photo yet, so we show a
-// simple placeholder box with the product's first letter instead.
-function ProductCard({ product, onEdit, onDelete }) {
+// Week 5: the product comes from the API; its photo is matched by SKU
+// from the assets folder (see utils/productImages.js). Products
+// without a photo show a placeholder box with the first letter.
+// Stock In / Stock Out record a stock movement through the API.
+function ProductCard({ product, onEdit, onDelete, onStockChange }) {
+  const image = imageForProduct(product);
+  const [amount, setAmount] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function handleStock(direction) {
+    const value = Number(amount);
+    if (!Number.isInteger(value) || value <= 0) {
+      setError('Enter a whole number greater than 0.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await onStockChange(product, direction * value);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="product-card">
-      {product.image ? (
-        <img src={product.image} alt={product.name} className="product-image" />
+      {image ? (
+        <img src={image} alt={product.name} className="product-image" />
       ) : (
         <div className="product-image product-image-placeholder">
           {product.name.charAt(0)}
@@ -27,13 +53,39 @@ function ProductCard({ product, onEdit, onDelete }) {
         </p>
         <p className="product-meta">Supplier: {product.supplier || '—'}</p>
 
+        <div className="stock-row">
+          <input
+            type="number"
+            min="1"
+            className="stock-amount"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            aria-label={`Stock amount for ${product.name}`}
+          />
+          <button
+            className="btn btn-small"
+            disabled={busy}
+            onClick={() => handleStock(1)}
+          >
+            Stock In
+          </button>
+          <button
+            className="btn btn-small btn-secondary"
+            disabled={busy}
+            onClick={() => handleStock(-1)}
+          >
+            Stock Out
+          </button>
+        </div>
+        {error && <p className="card-error">{error}</p>}
+
         <div className="product-card-actions">
           <button className="btn btn-small" onClick={() => onEdit(product)}>
             Edit
           </button>
           <button
             className="btn btn-small btn-danger"
-            onClick={() => onDelete(product.id)}
+            onClick={() => onDelete(product)}
           >
             Delete
           </button>
