@@ -4,7 +4,7 @@ A full-stack web application built during the **NextByte Studio Full-Stack Web D
 
 **Intern:** Abdul Malik
 **Track:** Full-Stack Web Development
-**Current status:** Week 5 — Connect Frontend & Backend ✅
+**Current status:** Week 6 — Authentication & Quality ✅
 
 ---
 
@@ -31,7 +31,7 @@ Small shopkeepers in Pakistan (kiryana stores, general stores, small wholesalers
 3. **Stock status** — every product is automatically marked *In Stock / Low / Out of Stock* by comparing quantity with a per-product low-stock limit
 4. **Low-stock alerts screen** — one list the owner checks every morning
 5. **Search & filter** — find a product by name/SKU, filter by category
-6. **Login** — the owner's data is private to their account (Week 6)
+6. **Login** — the owner's data is private to their account (Week 6 ✅)
 
 ## 4. Screen Sketches (Week 1)
 
@@ -148,7 +148,7 @@ nextbyte-fullstack-internship/
 | 3 | Backend API (endpoints, validation, error handling) | ✅ Done |
 | 4 | Database & full CRUD | ✅ Done |
 | 5 | Connect frontend & backend | ✅ Done |
-| 6 | Authentication & quality pass | ⏳ |
+| 6 | Authentication & quality pass | ✅ Done |
 | 7 | Deployment & integration | ⏳ |
 | 8 | Final release (README, demo, screenshots) | ⏳ |
 
@@ -219,7 +219,7 @@ The API listens on `http://localhost:5000` (set the `PORT` environment variable 
 | GET | /api/categories | All categories |
 | POST | /api/categories | Body: `{ "name": "Frozen" }` → `201`; duplicate name → `409` |
 | GET | /api/dashboard | `{ totalProducts, lowStockCount, outOfStockCount, totalStockValue, recentActivity }` — recentActivity is the latest 5 stock movements, newest first |
-| POST | /api/auth/register, /api/auth/login | ⏳ Planned for Week 6 (not implemented yet) |
+| POST | /api/auth/register, /api/auth/login | Implemented in Week 6 — see section 14 |
 
 **Validation rules (products):** `name`, `sku` and `category` must be non-empty strings; `sku` must be unique; `quantity` and `lowStockLimit` must be integers ≥ 0; `unitPrice` must be a number ≥ 0; `supplier` is an optional string.
 
@@ -341,7 +341,71 @@ client/
 
 **Evidence:** screenshots in `screenshots/` — `week5-dashboard.png` (live totals + needs-attention list from the API), `week5-products.png` (product grid loaded from MongoDB with photos and Stock In/Out controls), `week5-add-product.png` (a product just added through the form, visible in the grid).
 
-## 14. How to Run
+## 14. Week 6 — Authentication & Quality ✅
+
+StockTrack now has a real login. The shop's stock, prices and dashboard are the owner's private business data, so **every shop-data endpoint requires authentication** — reads included, not just writes. Only `GET /api/health` and the two credential endpoints (`register` / `login`) are public.
+
+**How it works:**
+
+- **Accounts** — `POST /api/auth/register` creates the shop owner's account (name, email, password, optional shop name). Email must be valid and unique (`409` if already registered); password must be at least 8 characters (`400` otherwise).
+- **Password hashing** — passwords are hashed with **bcrypt** (10 salt rounds, `bcryptjs`) before storage and are never stored or returned in plain text. The `passwordHash` field is stripped from every API response.
+- **Login + JWT** — `POST /api/auth/login` verifies the password against the hash and returns a signed **JSON Web Token** (`jsonwebtoken`, default validity 7 days). Unknown email and wrong password return the same generic `401 { "error": "Invalid email or password" }`, so the endpoint never reveals which emails are registered.
+- **Protected routes** — `server/src/middleware/auth.js` (`requireAuth`) guards `/api/products`, `/api/categories` and `/api/dashboard`. Requests must carry `Authorization: Bearer <token>`; a missing, invalid or expired token gets a consistent `401` JSON error. `GET /api/auth/me` returns the logged-in user and is how the frontend restores the session after a page refresh.
+- **Secrets in environment variables** — the JWT signing secret comes from `JWT_SECRET` in `server/.env` (template: `server/.env.example`; `.env` is gitignored and never committed). If `JWT_SECRET` is not set, the server generates a random secret for that boot only and prints a warning — logins then stop working after a restart until a real secret is configured, instead of silently using a hard-coded one. `JWT_EXPIRES_IN` optionally sets token lifetime.
+- **Frontend** — new **Login** and **Register** screens in the existing StockTrack design. Logged-out visitors only ever see those two screens; the dashboard, products and low-stock screens are protected. The token is kept in `localStorage`, attached to every API request by `client/src/api.js`, validated on load via `GET /api/auth/me`, and cleared on logout or on any `401` (expired session sends the user back to Login with the server's message shown in the form). The navbar shows the shop name and a **Log Out** button. Auth forms have loading ("Logging in…") and error states and are fully responsive down to phone width.
+- **Role field** — every user has `role: "owner"` today; the field is in the schema so role-based access (e.g. a read-only staff role) can be added later without a schema change.
+
+**Demo account (for review):** the server seeds one demo user when the `users` collection is empty, so a reviewer can log in immediately:
+
+| Email | Password | Shop |
+|---|---|---|
+| `demo@stocktrack.pk` | `demo1234` | Demo Kiryana Store |
+
+> ⚠️ Demo-only credentials, published here on purpose for the internship review. A real deployment must not ship a known-password account.
+
+**New / changed endpoints:**
+
+| Method | Endpoint | Auth | Notes |
+|---|---|---|---|
+| POST | /api/auth/register | public | Body: `name`, `email`, `password`, `shopName` (optional) → `201 { token, user }`; duplicate email → `409`; invalid email / short password → `400` |
+| POST | /api/auth/login | public | Body: `email`, `password` → `200 { token, user }`; wrong credentials → `401` |
+| GET | /api/auth/me | Bearer token | → `200 { user }`; no/invalid token → `401` |
+| GET/POST/PUT/DELETE | /api/products, /api/products/:id, /api/products/:id/stock, /api/products/low-stock | Bearer token | Week 3–5 behaviour unchanged; `401` without a valid token |
+| GET/POST | /api/categories | Bearer token | As before; `401` without a valid token |
+| GET | /api/dashboard | Bearer token | As before; `401` without a valid token |
+| GET | /api/health | public | Unchanged |
+
+**Environment variables (server):**
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `PORT` | API port | `5000` |
+| `MONGODB_URI` | MongoDB connection string | `mongodb://127.0.0.1:27017/stocktrack` |
+| `JWT_SECRET` | Secret that signs login tokens — set your own long random value in `server/.env` | random per boot (with warning) |
+| `JWT_EXPIRES_IN` | Login token lifetime | `7d` |
+
+**Quality pass — automated tests:** `server/test/week6.test.js` runs 24 end-to-end checks against the running server + MongoDB: anonymous and bad-token requests are rejected (`401`), registration validation (`400`/`409`), wrong-password and unknown-email logins (`401`), correct login, `/api/auth/me`, the seeded demo account, and the full authenticated flow (list/create/update/stock/low-stock/categories/dashboard/delete). It registers a throwaway user and cleans up after itself, leaving the database in its clean seed state.
+
+```bash
+# with MongoDB + the API already running (section 15):
+cd server
+npm test
+# → Result: 24 passed, 0 failed (24 checks)
+```
+
+The same flows were also verified in a real browser (15 checks, no console errors): logged-out visitors see only Login, a wrong password shows the server error in the form, demo login opens the dashboard, the session survives a refresh, logout returns to Login, and both Login and Dashboard fit a 390px phone screen with no horizontal overflow.
+
+**Week 6 checklist:**
+
+- [x] Basic authentication feature (register + login + JWT + protected routes)
+- [x] Passwords hashed with bcrypt; hash never returned by the API
+- [x] Secrets in environment variables (`JWT_SECRET`), excluded from Git (`.env` gitignored, only `.env.example` committed)
+- [x] Common flows tested (automated API suite + real-browser checks, results above)
+- [x] Responsive + console issues checked (mobile login/dashboard, zero console errors)
+
+**Evidence:** screenshots in `screenshots/` — `week6-login.png` (login screen with demo-account hint), `week6-register.png` (create-account screen), `week6-dashboard-after-login.png` (dashboard after demo login, shop name + Log Out in the navbar), `week6-login-mobile.png` (login on a 390px phone screen).
+
+## 15. How to Run
 
 Run both servers (three terminals: MongoDB, backend, frontend):
 
@@ -360,7 +424,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173 — the frontend talks to the API at `http://localhost:5000` by default. If the API runs elsewhere, copy `client/.env.example` to `client/.env` and set `VITE_API_URL` (restart Vite after changing it). Backend environment variables (`PORT`, `MONGODB_URI`) are documented in section 12.
+Then open http://localhost:5173 and **log in** — use the seeded demo account (`demo@stocktrack.pk` / `demo1234`, section 14) or register your own account. The frontend talks to the API at `http://localhost:5000` by default. If the API runs elsewhere, copy `client/.env.example` to `client/.env` and set `VITE_API_URL` (restart Vite after changing it). For stable logins across server restarts, copy `server/.env.example` to `server/.env` and set your own `JWT_SECRET`. Backend environment variables are documented in sections 12 and 14. To run the Week 6 automated checks against the running server: `cd server && npm test`.
 
 ---
 
