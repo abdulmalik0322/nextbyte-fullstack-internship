@@ -1,6 +1,8 @@
 // Top navigation bar. Uses simple buttons — page switching is handled
 // by state in App.jsx (no router needed at this stage).
-function Navbar({ currentPage, onNavigate, lowStockCount }) {
+// Week 6: also shows who is logged in (shop name or owner name) and
+// a Log Out button that clears the stored session.
+function Navbar({ currentPage, onNavigate, lowStockCount, user, onLogout }) {
   const links = [
     { key: 'dashboard', label: 'Dashboard' },
     { key: 'products', label: 'Products' },
@@ -26,6 +28,16 @@ function Navbar({ currentPage, onNavigate, lowStockCount }) {
             )}
           </button>
         ))}
+        {user && (
+          <span className="navbar-user">
+            <span className="navbar-user-name" title={user.email}>
+              {user.shopName || user.name}
+            </span>
+            <button className="nav-link nav-logout" onClick={onLogout}>
+              Log Out
+            </button>
+          </span>
+        )}
       </nav>
     </header>
   );
