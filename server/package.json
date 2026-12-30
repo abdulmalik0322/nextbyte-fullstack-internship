@@ -1,16 +1,19 @@
 {
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
     "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.24.13"
   },
-  "description": "StockTrack backend API — NextByte Studio internship, Week 4 (MongoDB + Mongoose persistence, full CRUD)",
+  "description": "StockTrack backend API — NextByte Studio internship, Week 6 (JWT authentication, MongoDB + Mongoose, full CRUD)",
   "main": "src/index.js",
   "name": "stocktrack-server",
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
-    "seed": "node src/index.js"
+    "seed": "node src/index.js",
+    "test": "node test/week6.test.js"
   },
   "type": "module",
   "version": "1.0.0"
