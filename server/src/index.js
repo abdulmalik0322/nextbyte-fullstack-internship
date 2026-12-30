@@ -4,9 +4,11 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
+import authRouter from './routes/auth.js';
 import productsRouter from './routes/products.js';
 import categoriesRouter from './routes/categories.js';
 import dashboardRouter from './routes/dashboard.js';
+import { requireAuth } from './middleware/auth.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 import { connectDB } from './db/connect.js';
 import { seedIfEmpty } from './db/seed.js';
@@ -38,9 +40,13 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.use('/api/products', productsRouter);
-app.use('/api/categories', categoriesRouter);
-app.use('/api/dashboard', dashboardRouter);
+// Week 6: auth routes are public (register/login); every shop-data
+// route — reads included, because stock and prices are the owner's
+// private business data — requires a valid Bearer token.
+app.use('/api/auth', authRouter);
+app.use('/api/products', requireAuth, productsRouter);
+app.use('/api/categories', requireAuth, categoriesRouter);
+app.use('/api/dashboard', requireAuth, dashboardRouter);
 
 // Unknown /api routes -> consistent JSON 404, then the final error handler.
 app.use('/api', notFoundHandler);
