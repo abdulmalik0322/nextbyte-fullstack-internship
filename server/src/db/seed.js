@@ -1,5 +1,7 @@
+import bcrypt from 'bcryptjs';
 import Category from '../models/Category.js';
 import Product from '../models/Product.js';
+import User from '../models/User.js';
 import { setCounterFloor } from '../models/Counter.js';
 
 // Week 4 seed data — the same 6 categories and 8 demo products the
@@ -27,7 +29,28 @@ const SEED_PRODUCTS = [
   { id: 8, name: 'Biscuits Pack', sku: 'ST-008', category: 'Snacks', quantity: 7, unitPrice: 250, lowStockLimit: 5, supplier: 'Hangu Wholesale Market' },
 ];
 
+// Week 6 — demo login account, seeded only when no user exists yet,
+// so a reviewer can log in immediately without registering first.
+// DEMO ONLY: these credentials are published in the README on
+// purpose for the internship review; a real deployment must not
+// ship a known-password account.
+export const DEMO_USER = {
+  name: 'Demo Shop Owner',
+  email: 'demo@stocktrack.pk',
+  password: 'demo1234',
+  shopName: 'Demo Kiryana Store',
+};
+
 export async function seedIfEmpty() {
+  if ((await User.countDocuments()) === 0) {
+    await User.create({
+      name: DEMO_USER.name,
+      email: DEMO_USER.email,
+      passwordHash: await bcrypt.hash(DEMO_USER.password, 10),
+      shopName: DEMO_USER.shopName,
+    });
+    console.log(`Seeded demo user (${DEMO_USER.email})`);
+  }
   if ((await Category.countDocuments()) === 0) {
     await Category.insertMany(SEED_CATEGORIES);
     await setCounterFloor('category', SEED_CATEGORIES.length);
